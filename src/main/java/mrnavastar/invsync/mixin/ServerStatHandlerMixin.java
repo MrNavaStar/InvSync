@@ -17,11 +17,26 @@ public abstract class ServerStatHandlerMixin implements IServerStatHandler {
 
     @Shadow @Final private MinecraftServer server;
 
+    @Override
     public void writeStatData(String statData) {
+        if (statData == null || server == null) return;
+
+        if (!server.isOnThread()) {
+            if (server.isRunning() && !server.isStopped()) {
+                server.execute(() -> writeStatData(statData));
+            }
+            return;
+        }
+
         parse(server.getDataFixer(), statData);
     }
 
+    @Override
     public String readStatData() {
+        if (server != null && !server.isOnThread() && server.isRunning() && !server.isStopped()) {
+            return server.submit(this::readStatData).join();
+        }
+
         return asString();
     }
 }

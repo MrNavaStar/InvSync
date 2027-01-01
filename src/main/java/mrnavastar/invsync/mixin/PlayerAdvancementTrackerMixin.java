@@ -7,7 +7,9 @@ import mrnavastar.invsync.interfaces.IPlayerAdvancementTracker;
 import net.minecraft.advancement.Advancement;
 import net.minecraft.advancement.AdvancementProgress;
 import net.minecraft.advancement.PlayerAdvancementTracker;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.ServerAdvancementLoader;
+import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Final;
@@ -44,6 +46,9 @@ public abstract class PlayerAdvancementTrackerMixin implements IPlayerAdvancemen
     private Set<Advancement> progressUpdates;
 
     @Shadow
+    private ServerPlayerEntity owner;
+
+    @Shadow
     private boolean dirty;
 
     @Shadow
@@ -71,6 +76,26 @@ public abstract class PlayerAdvancementTrackerMixin implements IPlayerAdvancemen
 
     @Override
     public void writeAdvancementData(JsonElement advancementData) {
+        if (advancementData == null || advancementData.isJsonNull()) return;
+
+        MinecraftServer server = this.owner != null ? this.owner.server : null;
+        if (server != null && !server.isOnThread()) {
+            if (server.isRunning() && !server.isStopped()) {
+                server.execute(() -> {
+                    if (this.owner == null || !this.owner.isDisconnected()) {
+                        writeAdvancementData(advancementData);
+                    }
+                });
+            }
+            return;
+        }
+
+        ServerAdvancementLoader loader = server != null ? server.getAdvancementLoader() : advancementLoader;
+        if (loader == null) return;
+
+        Map<Identifier, AdvancementProgress> map = GSON.getAdapter(JSON_TYPE).fromJsonTree(advancementData);
+        if (map == null) return;
+
         this.clearCriteria();
         this.progress.clear();
         this.visibleAdvancements.clear();
@@ -79,11 +104,10 @@ public abstract class PlayerAdvancementTrackerMixin implements IPlayerAdvancemen
         this.dirty = true;
         this.currentDisplayTab = null;
 
-        Map<Identifier, AdvancementProgress> map = GSON.getAdapter(JSON_TYPE).fromJsonTree(advancementData);
         Stream<Map.Entry<Identifier, AdvancementProgress>> stream = map.entrySet().stream().sorted(Map.Entry.comparingByValue());
 
         for (Map.Entry<Identifier, AdvancementProgress> entry : stream.toList()) {
-            Advancement advancement = advancementLoader.get(entry.getKey());
+            Advancement advancement = loader.get(entry.getKey());
             if (advancement == null) continue;
 
             this.initProgress(advancement, entry.getValue());
@@ -91,12 +115,17 @@ public abstract class PlayerAdvancementTrackerMixin implements IPlayerAdvancemen
             this.onStatusUpdate(advancement);
         }
 
-        this.rewardEmptyAdvancements(advancementLoader);
-        this.beginTrackingAllAdvancements(advancementLoader);
+        this.rewardEmptyAdvancements(loader);
+        this.beginTrackingAllAdvancements(loader);
     }
 
     @Override
     public JsonElement readAdvancementData() {
+        MinecraftServer server = this.owner != null ? this.owner.server : null;
+        if (server != null && !server.isOnThread() && server.isRunning() && !server.isStopped()) {
+            return server.submit(this::readAdvancementData).join();
+        }
+
         HashMap<Identifier, AdvancementProgress> map = new HashMap<>();
 
         for (Map.Entry<Advancement, AdvancementProgress> entry : this.progress.entrySet()) {

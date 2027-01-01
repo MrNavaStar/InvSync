@@ -26,7 +26,7 @@ public class InvSync implements ModInitializer {
     public static Config config = MicroConfig.getOrCreate(MOD_ID, new Config());
     private static Database database;
     public static final ArrayList<String> playerDataBlacklist = new ArrayList<>();
-    public static ServerAdvancementLoader advancementLoader;
+    public static volatile ServerAdvancementLoader advancementLoader;
     public static final Gson GSON = new Gson();
 
     @Override

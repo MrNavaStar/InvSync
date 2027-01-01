@@ -11,13 +11,13 @@ public class SyncEvents {
     public static class Event<T> {
         private final HashMap<String, ArrayList<T>> handlers = new HashMap<>();
 
-        public void register(String modId, T handler) {
+        public synchronized void register(String modId, T handler) {
             ArrayList<T> modHandlers = handlers.computeIfAbsent(modId, k -> new ArrayList<>());
             modHandlers.add(handler);
         }
 
-        public ArrayList<T> getInvoker(String modId) {
-            return handlers.computeIfAbsent(modId, k -> new ArrayList<>());
+        public synchronized ArrayList<T> getInvoker(String modId) {
+            return new ArrayList<>(handlers.computeIfAbsent(modId, k -> new ArrayList<>()));
         }
     }
 

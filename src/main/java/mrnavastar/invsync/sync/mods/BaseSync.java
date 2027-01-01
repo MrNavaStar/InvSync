@@ -1,5 +1,6 @@
 package mrnavastar.invsync.sync.mods;
 
+import com.google.gson.JsonElement;
 import mrnavastar.invsync.InvSync;
 import mrnavastar.invsync.interfaces.IPlayerAdvancementTracker;
 import mrnavastar.invsync.interfaces.IServerStatHandler;
@@ -25,8 +26,10 @@ public class BaseSync {
 
         if (InvSync.config.SYNC_PLAYER_DATA) {
             SyncEvents.LOAD_PLAYER_DATA.register("base", ((player, data) -> {
-                NbtCompound currentNbt = new NbtCompound();
                 NbtCompound newNbt = (NbtCompound) data.getNbt("playerData");
+                if (newNbt == null) return;
+
+                NbtCompound currentNbt = new NbtCompound();
                 player.writeNbt(currentNbt);
 
                 InvSync.playerDataBlacklist.forEach(tag -> {
@@ -45,12 +48,22 @@ public class BaseSync {
         }
 
         if (InvSync.config.SYNC_ADVANCEMENTS) {
-            SyncEvents.LOAD_PLAYER_DATA.register("base", ((player, data) -> ((IPlayerAdvancementTracker) player.getAdvancementTracker()).writeAdvancementData(data.getJson("advancements"))));
+            SyncEvents.LOAD_PLAYER_DATA.register("base", ((player, data) -> {
+                JsonElement advancements = data.getJson("advancements");
+                if (advancements != null && !advancements.isJsonNull()) {
+                    ((IPlayerAdvancementTracker) player.getAdvancementTracker()).writeAdvancementData(advancements);
+                }
+            }));
             SyncEvents.SAVE_PLAYER_DATA.register("base", (((player, data) -> data.put("advancements", ((IPlayerAdvancementTracker) player.getAdvancementTracker()).readAdvancementData()))));
         }
 
         if (InvSync.config.SYNC_STATS) {
-            SyncEvents.LOAD_PLAYER_DATA.register("base", (player, data) -> ((IServerStatHandler) player.getStatHandler()).writeStatData(data.getString("stats")));
+            SyncEvents.LOAD_PLAYER_DATA.register("base", (player, data) -> {
+                String stats = data.getString("stats");
+                if (stats != null) {
+                    ((IServerStatHandler) player.getStatHandler()).writeStatData(stats);
+                }
+            });
             SyncEvents.SAVE_PLAYER_DATA.register("base", ((player, data) -> data.put("stats", ((IServerStatHandler) player.getStatHandler()).readStatData())));
         }
     }
